@@ -40,7 +40,7 @@ const UI = {
     disclaimer: '只做健康科普，不做诊断，不能替代医生。一切以报告单上的参考范围和医生解释为准。',
     dropTitle: '把 PDF、照片或截图拖到这里', dropHint: '或点击选择文件 · 支持 PDF / JPG / PNG / TXT，也可 Ctrl+V 粘贴截图',
     trySamples: '试试示例：', samplePdf: 'PDF', sampleImg: '照片', sampleText: '文字',
-    stage: { load: '正在加载识别模型（首次约 53 MB，之后会快很多）', read: '正在读取 PDF', ocr: '正在识别文字' },
+    stage: { load: '正在加载识别模型（首次约 10 MB，之后会快很多）', read: '正在读取 PDF', ocr: '正在识别文字' },
     imported: { text: (f, n) => `已读取 ${f}，共 ${n} 行。`, 'pdf-text': (f, n, p) => `已从 ${f} 读出 ${n} 行文字（${p} 页，文字版 PDF）。`, 'pdf-ocr': (f, n, p) => `${f} 是扫描件，已本地识别 ${p} 页、${n} 行。`, 'image-ocr': (f, n) => `已从照片 ${f} 识别出 ${n} 行。` },
     ocrWarn: '照片 / 扫描件识别可能有误，请对照原报告核对数值，标黄的是自动修正过的。',
     importFail: '这个文件没读出来。可以换一张更清晰的照片，或者把文字复制粘贴进来。',
@@ -112,7 +112,7 @@ const UI = {
     disclaimer: 'Health education only. Not a diagnosis, not a substitute for a doctor. Your report\'s reference ranges and your doctor\'s reading come first.',
     dropTitle: 'Drop a PDF, photo or screenshot here', dropHint: 'or click to choose · PDF / JPG / PNG / TXT, or Ctrl+V a screenshot',
     trySamples: 'Try a sample:', samplePdf: 'PDF', sampleImg: 'photo', sampleText: 'text',
-    stage: { load: 'Loading the recognition model (≈53 MB the first time)', read: 'Reading the PDF', ocr: 'Recognising text' },
+    stage: { load: 'Loading the recognition model (≈10 MB the first time)', read: 'Reading the PDF', ocr: 'Recognising text' },
     imported: { text: (f, n) => `Read ${f}: ${n} lines.`, 'pdf-text': (f, n, p) => `Read ${n} lines from ${f} (${p} pages, text PDF).`, 'pdf-ocr': (f, n, p) => `${f} is a scan — recognised ${p} pages, ${n} lines on-device.`, 'image-ocr': (f, n) => `Recognised ${n} lines from ${f}.` },
     ocrWarn: 'Photo / scan recognition can make mistakes. Check the numbers against your report; auto-corrected ones are marked.',
     importFail: "Couldn't read this file. Try a sharper photo, or paste the text instead.",
@@ -1011,9 +1011,7 @@ $('#dropLabel').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) handleFile(f); e.target.value = ''; };
 $$('[data-sample]').forEach((b) => {
   b.onclick = () => loadSampleFile(b.dataset.sample);
-  b.onmouseenter = () => {
-    if (b.dataset.sample === 'pdf' && window.warmUpImport) window.warmUpImport('pdf');
-  };
+  b.onmouseenter = () => window.warmUpImport && window.warmUpImport(b.dataset.sample === 'pdf' ? 'pdf' : 'ocr');
 });
 // 也支持直接 Ctrl+V 粘贴截图
 document.addEventListener('paste', (e) => {
