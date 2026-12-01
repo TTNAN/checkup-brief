@@ -1011,7 +1011,9 @@ $('#dropLabel').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.
 $('#fileInput').onchange = (e) => { const f = e.target.files[0]; if (f) handleFile(f); e.target.value = ''; };
 $$('[data-sample]').forEach((b) => {
   b.onclick = () => loadSampleFile(b.dataset.sample);
-  b.onmouseenter = () => window.warmUpImport && window.warmUpImport(b.dataset.sample === 'pdf' ? 'pdf' : 'ocr');
+  b.onmouseenter = () => {
+    if (b.dataset.sample === 'pdf' && window.warmUpImport) window.warmUpImport('pdf');
+  };
 });
 // 也支持直接 Ctrl+V 粘贴截图
 document.addEventListener('paste', (e) => {

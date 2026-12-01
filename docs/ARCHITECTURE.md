@@ -14,7 +14,7 @@
 
 ```
 PDF / 照片 / 截图 / 文字
-  → web/import.js       pdf.js 文字层 → 按坐标还原行；扫描件 / 图片 → PaddleOCR.js 本地 OCR（PP-OCRv6_small）
+  → web/import.js       pdf.js 文字层 → 按坐标还原行；扫描件 / 图片 → PaddleOCR.js 本地 OCR（PP-OCRv6_small，用到才下载，再访走本站缓存）
 体检报告文字
   → src/aliases.js      别名归一（ALT = 谷丙转氨酶）
   → src/parser.js       parseReportText(text)

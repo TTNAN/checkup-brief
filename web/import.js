@@ -8,11 +8,16 @@
 //   - PDF：pdf.js 抽文字层，并按坐标还原成“一行一项”；某页几乎没字 → 当扫描件，渲染成图再 OCR。
 //   - 图片 / 扫描页：PaddleOCR.js，PP-OCRv6_small 检测 + 识别（简体中文、繁体、英文、数字同一套模型）。
 //     模型 tar 和 ONNX Runtime WASM 都在 vendor/paddleocr/，不请求模型 CDN。
+//     只在真正要识别时才下载。再次访问优先用本站 Cache Storage；Pages 上这些文件也带长期 Cache-Control。
 // 只做健康科普，不做诊断，不能替代医生。
 'use strict';
 
 (function () {
-  const BASE = new URL('vendor/', document.currentScript ? document.currentScript.src : location.href).href;
+  const SCRIPT_URL = document.currentScript ? document.currentScript.src : location.href;
+  const BASE = new URL('vendor/', SCRIPT_URL).href;
+  // 换了模型、WASM 或 paddleocr.mjs 就加 1。查询串和缓存名一起变，旧的长期缓存不会继续被用。
+  const OCR_REV = '1';
+  const OCR_CACHE = 'checkup-ocr-' + OCR_REV;
   // 长边超过这个值就缩小。体检单小字多，比 SDK 默认的 960 留得更清楚；再大 WASM 内存会紧。
   const OCR_MAX_SIDE = 1920;
   const DET_NAME = 'PP-OCRv6_small_det';
@@ -55,14 +60,65 @@
   // 两个模型 tar + ORT wasm 的字节数，只用来画进度条，避免并行下载时百分比往回跳。
   const OCR_ASSET_BYTES = 9891840 + 21319680 + 12361745;
 
+  function versioned(url) {
+    return url + (url.indexOf('?') === -1 ? '?' : '&') + 'v=' + OCR_REV;
+  }
+
+  function isOcrAsset(raw) {
+    try {
+      const url = new URL(raw, location.href);
+      return url.origin === location.origin && url.pathname.indexOf('/vendor/paddleocr/') !== -1;
+    } catch (err) {
+      return false;
+    }
+  }
+
+  function assetBytes(raw) {
+    const name = String(raw).split('?')[0].split('/').pop();
+    if (name === DET_NAME + '_onnx_infer.tar') return 9891840;
+    if (name === REC_NAME + '_onnx_infer.tar') return 21319680;
+    if (name === 'ort-wasm-simd-threaded.wasm') return 12361745;
+    return 0;
+  }
+
+  async function cachedOcrResponse(raw) {
+    if (!isOcrAsset(raw) || !('caches' in window)) return null;
+    try {
+      return (await (await caches.open(OCR_CACHE)).match(raw)) || null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  async function storeOcrResponse(raw, res) {
+    if (!isOcrAsset(raw) || !res || !res.ok || res.status !== 200 || !res.body || !('caches' in window)) return;
+    try {
+      await (await caches.open(OCR_CACHE)).put(raw, res.clone());
+    } catch (err) { /* 配额不够或无痕模式：这次仍用网络响应 */ }
+  }
+
   function guardFetch(orig) {
     const state = { loaded: 0 };
+    const note = (bytes) => {
+      if (!bytes) return;
+      state.loaded += bytes;
+      progressCb({ stage: 'load', progress: Math.max(0.02, Math.min(0.98, state.loaded / OCR_ASSET_BYTES)) });
+    };
     return async function fetchLocal(input, init) {
       const raw = requestUrl(input);
       assertSameOrigin(raw);
+      const hit = await cachedOcrResponse(raw);
+      if (hit) {
+        note(assetBytes(raw) || Number(hit.headers.get('content-length')) || 0);
+        return hit;
+      }
       const res = await orig(input, init);
       const len = Number(res.headers.get('content-length')) || 0;
-      if (!res.ok || !res.body || !len) return res;
+      if (!res.ok || !res.body || !len) {
+        await storeOcrResponse(raw, res);
+        return res;
+      }
+      await storeOcrResponse(raw, res);
       const reader = res.body.getReader();
       const parts = [];
       let size = 0;
@@ -88,17 +144,20 @@
     if (!ocrPromise) {
       ocrPromise = (async () => {
         progressCb({ stage: 'load', progress: 0.02 });
-        const detUrl = localUrl('paddleocr/models/' + DET_NAME + '_onnx_infer.tar');
-        const recUrl = localUrl('paddleocr/models/' + REC_NAME + '_onnx_infer.tar');
-        const wasmPaths = localUrl('paddleocr/ort/');
+        await prepareOcrCache();
+        const detUrl = versioned(localUrl('paddleocr/models/' + DET_NAME + '_onnx_infer.tar'));
+        const recUrl = versioned(localUrl('paddleocr/models/' + REC_NAME + '_onnx_infer.tar'));
+        const wasmMjs = versioned(localUrl('paddleocr/ort/ort-wasm-simd-threaded.mjs'));
+        const wasmBin = versioned(localUrl('paddleocr/ort/ort-wasm-simd-threaded.wasm'));
         assertSameOrigin(detUrl);
         assertSameOrigin(recUrl);
-        assertSameOrigin(wasmPaths);
+        assertSameOrigin(wasmMjs);
+        assertSameOrigin(wasmBin);
         const origFetch = window.fetch.bind(window);
         const fetchLocal = guardFetch(origFetch);
         window.fetch = fetchLocal;
         try {
-          const { PaddleOCR } = await import(localUrl('paddleocr/paddleocr.mjs'));
+          const { PaddleOCR } = await import(versioned(localUrl('paddleocr/paddleocr.mjs')));
           const ocr = await PaddleOCR.create({
             textDetectionModelName: DET_NAME,
             textDetectionModelAsset: { url: detUrl },
@@ -107,7 +166,7 @@
             fetch: fetchLocal,
             ortOptions: {
               backend: 'wasm',
-              wasmPaths: wasmPaths,
+              wasmPaths: { mjs: wasmMjs, wasm: wasmBin },
               // 1 个线程：不依赖 SharedArrayBuffer / COOP / COEP，静态站和 python http.server 都能跑。
               numThreads: 1,
               simd: true,
@@ -242,12 +301,42 @@
     return { text: await file.text(), method: 'text', pages: 1 };
   }
 
-  // 预热：用户把鼠标移到“上传”按钮上时就开始加载 OCR，减少等待。
+  // pdf.js 不大，悬停 PDF 示例时可以先加载。OCR 大约 50 MB，不在悬停时下载。
   function warmUp(kind) {
     if (kind === 'pdf') loadPdfJs().catch(() => {});
-    else getOcr().catch(() => {});
+  }
+
+  // 注册本站缓存。只拉这个很小的脚本，不拉模型。识别开始前会等到它接管页面，这样第一次下载也能被存下来。
+  let ocrCacheReady = null;
+  function prepareOcrCache() {
+    if (ocrCacheReady) return ocrCacheReady;
+    ocrCacheReady = (async () => {
+      if (!('serviceWorker' in navigator)) return false;
+      let sawChange = false;
+      const onChange = () => { sawChange = true; };
+      navigator.serviceWorker.addEventListener('controllerchange', onChange);
+      try {
+        await navigator.serviceWorker.register(new URL('ocr-cache.js', SCRIPT_URL).href);
+        await navigator.serviceWorker.ready;
+        if (navigator.serviceWorker.controller || sawChange) return true;
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 1500);
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            clearTimeout(timer);
+            resolve();
+          }, { once: true });
+        });
+        return !!navigator.serviceWorker.controller;
+      } catch (err) {
+        return false;
+      } finally {
+        navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+      }
+    })();
+    return ocrCacheReady;
   }
 
   window.importReportFile = importReportFile;
   window.warmUpImport = warmUp;
+  prepareOcrCache();
 })();

@@ -1,0 +1,5 @@
+# OCR 文件用 ?v=OCR_REV 区分版本（见 web/import.js）。内容变了就换版本，这里可以长期缓存。
+# 页面、脚本不在这条规则里，仍然每次核对，避免改完代码却还在跑旧页面。
+# 更窄的规则如果也要写 Cache-Control，必须先 ! Cache-Control，否则两条会拼在一起。
+/web/vendor/paddleocr/*
+  Cache-Control: public, max-age=31536000, immutable
