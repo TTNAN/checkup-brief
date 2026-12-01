@@ -73,7 +73,7 @@
 国内医院的报告大多是 PDF，所以导入是第一等公民：
 
 - **文字版 PDF**：直接读取文字层，按坐标还原成“一行一项”，表格版报告也能对齐；顺手修掉 PDF 里常见的“部首字”（⾎、⽩、⻔ 看着一样、编码不同）
-- **扫描件 PDF / 手机照片 / 截图**：浏览器内中文 OCR（tesseract.js，模型约 10 MB，首次加载后缓存），**图片不出本机**
+- **扫描件 PDF / 手机照片 / 截图**：浏览器内中文 OCR（PaddleOCR.js，PP-OCRv6_small，模型约 53 MB，只在真正识别时从本站下载，之后沿用本站缓存），**图片不出本机**
 - **OCR 纠错**：“6.12”认成“612”、“↑”认成“1”、单位乱码……按参考范围自动修正，并在简报里**标黄提示核对**
 - 也可以直接粘贴文字、拖入 `.txt`，或 Ctrl+V 粘贴截图
 - **别名归一**：30 个常见指标、120+ 种写法（ALT = 谷丙转氨酶 = 丙氨酸氨基转移酶……），见 [`src/aliases.js`](src/aliases.js)
@@ -199,7 +199,7 @@ console.log(brief.score, brief.level);                  // 68 '有几项要注�
 checkup-brief/
 ├── web/                 演示页（index.html / styles.css / app.js）
 │   ├── import.js            PDF / 图片 / 文本导入（本地）
-│   ├── vendor/              pdf.js、tesseract.js 及中文模型（按需加载）
+│   ├── vendor/              pdf.js、PaddleOCR.js 及中英模型（按需加载）
 ├── src/
 │   ├── parser.js            解析 + 判定
 │   ├── aliases.js           指标别名表

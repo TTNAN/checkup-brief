@@ -71,7 +71,7 @@ You could paste it into a chatbot, but it may invent reference ranges, answer di
 Most Chinese hospitals hand out PDFs, so import comes first:
 
 - **Text PDFs**: read the text layer and rebuild one-row-per-test from coordinates; also fixes the look-alike "radical" characters common in Chinese PDFs
-- **Scanned PDFs, phone photos, screenshots**: in-browser Chinese OCR (tesseract.js, ≈10 MB model, cached after first load) — **images never leave your device**
+- **Scanned PDFs, phone photos, screenshots**: in-browser Chinese OCR (PaddleOCR.js, PP-OCRv6_small, ≈53 MB, downloaded from this site only when recognition actually runs, then kept in the site cache) — **images never leave your device**
 - **OCR repair**: "6.12" read as "612", "↑" read as "1", garbled units — corrected against the reference range and **highlighted for you to verify**
 - Or paste text, drop a `.txt`, or Ctrl+V a screenshot
 - **Alias normalisation**: 30 common indicators, 120+ spellings — see [`src/aliases.js`](src/aliases.js)
