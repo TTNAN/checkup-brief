@@ -22,7 +22,17 @@ jobs:
           node-version: ${{ matrix.node }}
 
       - name: Syntax check
-        run: for f in src/*.js web/app.js web/import.js bin/*.js; do node --check "$f"; done
+        run: for f in src/*.js web/app.js web/import.js web/ocr-layout.js bin/*.js; do node --check "$f"; done
+
+      - name: Shipped OCR does not reference a model CDN
+        run: |
+          if grep -RInE 'jsdelivr\.net|bcebos\.com|unpkg\.com|tesseract' web/import.js web/app.js web/index.html web/ocr-layout.js web/vendor/paddleocr/paddleocr.mjs web/vendor/paddleocr/ort/*.mjs; then
+            echo 'OCR runtime must stay self-hosted. No tesseract, no model CDN.'
+            exit 1
+          fi
+          test -f web/vendor/paddleocr/models/PP-OCRv6_small_det_onnx_infer.tar
+          test -f web/vendor/paddleocr/models/PP-OCRv6_small_rec_onnx_infer.tar
+          test -f web/vendor/paddleocr/ort/ort-wasm-simd-threaded.wasm
 
       - name: Unit tests
         run: node --test tests/*.test.js
